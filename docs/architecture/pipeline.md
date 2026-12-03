@@ -60,3 +60,10 @@ Suffix constants live as static lets: the audio-file suffixes on `RecordingFileS
 - Sidecar write failures notify the user via `NotificationManager` (injected as `any AppNotifying` on `WatchLoop`) since record-only does not transition state to `.error`.
 
 **Output folder fallback:** when the chosen output folder's bookmark stops resolving (unplugged drive, unmounted share, deleted folder), output goes to `~/Downloads/MeetingTranscriber` and the user is told once. `AppSettings.outputDirectoryResolution` says which happened (`.defaultLocation` / `.custom` / `.fallback`, the last one naming the chosen path read from the bookmark bytes); `effectiveOutputDir` is its URL and stays a pure read. `OutputDirectoryResolver` (owned by `PipelineController`, shared with `WatchingController`) is the only thing that notifies, and it is called only where a destination is captured: `PipelineController.makeQueue()` (by value, for every job the queue runs) and the record-only destination closure (per write). Once per episode, keyed on the bookmark; a folder that resolves again or a new choice re-arms it. Views and the poll must never call `resolve()`. `AppSettings.init(defaultOutputDir:)` exists so tests can point the fallback away from the real Downloads folder; a test that resolves to the production default is one step from writing into it.
+## Transcript delivery
+
+`transcript.ready` supports an opt-in complete-file transport with an immutable
+spool, size/SHA-256 verification, and a Multica CLI bridge that uploads before
+dispatching analysis. The legacy inline webhook remains the default. See
+[Complete transcript handoff](transcript-file-handoff.md) for the contract,
+retry behavior, limitations and deployment steps.

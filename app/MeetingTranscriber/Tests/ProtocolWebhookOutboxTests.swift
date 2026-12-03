@@ -174,6 +174,7 @@ final class ProtocolWebhookOutboxTests: XCTestCase {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let legacy = try encoder.encode(LegacyOutboxEntry(createdAt: start, payload: protocolPayload))
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try legacy.write(to: file(protocolPayload.jobID))
 
         let decoder = JSONDecoder()
