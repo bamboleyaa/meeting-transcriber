@@ -1,3 +1,4 @@
+// swiftlint:disable:this file_name
 import Foundation
 
 /// The pipeline's seam for the webhook, so "did this meeting leave the Mac?"
@@ -16,8 +17,8 @@ protocol WebhookDispatching: Sendable {
     )
 
     /// The transcript was saved and no protocol will be produced; send the
-    /// transcript for the receiver to build one. Nothing is sent when no
-    /// webhook URL is configured.
+    /// transcript for the receiver to build one. Delivery needs either a
+    /// configured file handoff directory or a webhook URL.
     func transcriptReady(
         job: ProtocolWebhook.JobInfo,
         transcriptFilename: String,
@@ -51,8 +52,15 @@ struct LiveWebhookDispatch: WebhookDispatching {
 
 /// Explicitly inert default for queues built outside the production environment.
 struct NoopWebhookDispatch: WebhookDispatching {
-    func protocolReady(job: ProtocolWebhook.JobInfo, protocolPath: URL,
-                       warn: @escaping @MainActor (String) -> Void) {}
-    func transcriptReady(job: ProtocolWebhook.JobInfo, transcriptFilename: String, transcript: String,
-                         warn: @escaping @MainActor (String) -> Void) {}
+    func protocolReady(
+        job _: ProtocolWebhook.JobInfo,
+        protocolPath _: URL,
+        warn _: @MainActor (String) -> Void,
+    ) {}
+    func transcriptReady(
+        job _: ProtocolWebhook.JobInfo,
+        transcriptFilename _: String,
+        transcript _: String,
+        warn _: @MainActor (String) -> Void,
+    ) {}
 }

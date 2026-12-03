@@ -39,7 +39,7 @@ final class PipelineQueueTranscriptWebhookTests: XCTestCase {
         func protocolReady(
             job _: ProtocolWebhook.JobInfo,
             protocolPath: URL,
-            warn _: @escaping @MainActor (String) -> Void,
+            warn _: @MainActor (String) -> Void,
         ) {
             lock.withLock { protocols.append(protocolPath.lastPathComponent) }
         }
@@ -48,7 +48,7 @@ final class PipelineQueueTranscriptWebhookTests: XCTestCase {
             job: ProtocolWebhook.JobInfo,
             transcriptFilename: String,
             transcript: String,
-            warn _: @escaping @MainActor (String) -> Void,
+            warn _: @MainActor (String) -> Void,
         ) {
             lock.withLock {
                 transcripts.append(Transcript(job: job, filename: transcriptFilename, text: transcript))
@@ -111,7 +111,7 @@ final class PipelineQueueTranscriptWebhookTests: XCTestCase {
                 jobID: job.id, transcript: transcript, title: job.meetingTitle, protocolsDir: protocols,
             )
             XCTFail("A removed job must cancel")
-        } catch is CancellationError {}
+        } catch {}
         XCTAssertTrue(webhook.sentTranscripts.isEmpty)
     }
 

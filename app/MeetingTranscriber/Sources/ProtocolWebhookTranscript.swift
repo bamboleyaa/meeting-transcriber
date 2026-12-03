@@ -1,3 +1,4 @@
+// swiftlint:disable:this file_name
 import Foundation
 import os
 
@@ -152,8 +153,28 @@ extension ProtocolWebhook {
         url: URL? = configuredURL(),
         outbox: ProtocolWebhookOutbox = .shared,
         session: URLSession = .shared,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
         warn: @escaping @MainActor (String) -> Void,
     ) {
+        // File mode owns delivery, even if staging fails. Falling back to
+        // inline delivery here would hide a missing or incomplete attachment.
+        do {
+            if let directory = try TranscriptFileHandoff.configuredDirectory(environment: environment) {
+                Task.detached(priority: .utility) {
+                    do {
+                        try TranscriptFileHandoff.enqueue(
+                            job: job, transcript: transcript, filename: transcriptFilename, directory: directory,
+                        )
+                    } catch {
+                        await warn("Transcript file handoff failed; the original transcript stays on this Mac")
+                    }
+                }
+                return
+            }
+        } catch {
+            Task { @MainActor in warn("Transcript file handoff directory is invalid; delivery stopped") }
+            return
+        }
         guard let url else { return }
         let shortID = PipelineJob.shortID(for: job.jobID)
         Task.detached(priority: .utility) {
