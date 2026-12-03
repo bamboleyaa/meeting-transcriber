@@ -1,15 +1,12 @@
 import copy
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
 import tempfile
 import unittest
 import uuid
 
-SPEC = importlib.util.spec_from_file_location("bridge", Path(__file__).with_name("multica_transcript_bridge.py"))
-bridge = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(bridge)
+import multica_transcript_bridge as bridge
 
 
 class FakeCLI:

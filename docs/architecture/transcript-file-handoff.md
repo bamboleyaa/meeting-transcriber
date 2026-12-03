@@ -59,9 +59,9 @@ python3 scripts/multica_transcript_bridge.py \
 ```
 
 `--stage-only` uploads and verifies without starting an agent. Omit it only
-after reviewing the target, processing brief and staged result. A scheduler
-must run subsequent passes for automatic delivery and retries; this script
-does not install a service. Set the environment variable in the application's
+after reviewing the target, processing brief and staged result. Invoke the
+bridge on demand for automatic delivery and retries; the scripts do not
+install a service. Set the environment variable in the application's
 actual launch configuration, not just an unrelated terminal. Configure only
 one transport and one bridge for the spool. Do not re-send staged file jobs
 through the old autopilot webhook.
@@ -77,6 +77,43 @@ failure. After a lost dispatch response, a started issue is not started again.
 Do not share one spool across machines or restore old delivery journals over
 live ones: the lock and journal are local, not a distributed transaction.
 
+## No idle polling on macOS
+
+`scripts/multica_transcript_queue.py` provides `pending_bundles` and
+`drain_queue` for a short-lived launchd worker. Configure **QueueDirectories**
+with the pending spool path and **ThrottleInterval=60**, with no
+StartInterval, StartCalendarInterval, RunAtLoad, WatchPaths, or unconditional
+KeepAlive. launchd starts the worker when the queue is nonempty and restarts
+it while pending work remains. The throttle limits failure retries; it is
+not a timer that starts an empty queue. A new job arriving during exit is
+still a nonempty queue, so delivery does not depend on observing every file
+modification event. The native producer publishes each complete directory
+atomically; transient hidden staging directories may cause a worker to wake
+before publication finishes.
+
+The worker moves successful bundles into a separate archive with their text,
+manifest and delivery journal. Its lock is in that archive, outside the queue.
+Only pending bundles and the native producer's temporary staging directories
+belong in QueueDirectories: an old `.bridge.lock`, archived job, or unrelated
+file there would keep the worker eligible to run. Move legacy lock files out
+while the worker is stopped. Recover stale unpublished staging directories
+explicitly rather than discarding their files.
+
+The deployment wrapper must check `pending_bundles` **before** fetching any
+remote brief or invoking a CLI. The queue helper makes no CLI calls when empty.
+It also drains jobs arriving during a pass. A republished completed job is
+verified against its archived artifact and journal and archived as a duplicate
+without another issue or agent dispatch. A conflicting duplicate stays pending
+with an error. Queue and archive must be separate, on the same filesystem for
+the final atomic rename. Do not mix the direct bridge runner and queue worker
+on one spool: they use different lock locations.
+
+With an empty queue there is no resident Python worker and no scheduled CLI
+or network request. This describes the process lifecycle, not a measured
+battery or thermal result. Uploading and verifying a completed transcript
+still requires work. This file/API transport does not turn the generic
+autopilot webhook into an attachment upload endpoint.
+
 This gives a verified attachment at the analysis entrance, not a promise that
 an LLM obeyed the reading instructions. The processing brief must require
 bounded reads of **all** parts, recorded coverage and a blocked result on any
@@ -87,7 +124,7 @@ missing part or mismatch. Tool output truncation is a failed read, not EOF.
 The transport is off by default. Reviewing the PR does not install an app,
 change an autopilot or provision credentials. Deployment requires an explicit
 application update, an approved launch environment, an authorized bridge
-scheduler, and a reviewed processing brief. Stage a synthetic long transcript
+worker, and a reviewed processing brief. Stage a synthetic long transcript
 first and independently verify the attachment before enabling dispatch.
 Retain the existing processing rules, but supersede inline-payload extraction
 and any permission to produce partial notes. Pause the old automation only if
@@ -103,7 +140,7 @@ re-enabling delivery. Do not interrupt an active recording to change transport.
 ## Verification
 
 ```sh
-python3 -m unittest discover -s scripts -p test_multica_transcript_bridge.py -v
+python3 -m unittest discover -s scripts -p 'test_multica_transcript*.py' -v
 ```
 
 `TranscriptFileHandoffTests` exercises native file publication, a transcript
