@@ -72,6 +72,7 @@ final class PipelineController {
 
         var resolveOutputDir: @MainActor (OutputDirectoryResolver) -> URL = { $0.resolve() }
         /// Where the queues hand each saved protocol on to; nil for nowhere.
+        var webhook: any WebhookDispatching = NoopWebhookDispatch()
         var deliverProtocol: ProtocolWebhook.Delivery?
         /// The queue the controller starts with; nil builds a bare one on this
         /// environment's folders. A test passes one wired to mocks, so the
@@ -361,6 +362,7 @@ final class PipelineController {
             notionExportConfigurationProvider: { [settings] in NotionExportConfiguration.resolve(settings: settings) },
             terminalJobStore: terminalJobStore,
             securityScope: queueEnvironment.securityScope,
+            webhook: queueEnvironment.webhook,
             recordingRetention: recordingRetention,
         )
         queue.deliverProtocol = queueEnvironment.deliverProtocol

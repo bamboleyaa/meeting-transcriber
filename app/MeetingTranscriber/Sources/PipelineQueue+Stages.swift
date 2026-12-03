@@ -1127,6 +1127,8 @@ extension PipelineQueue {
         guard let protocolGeneratorFactory, let generator = protocolGeneratorFactory() else {
             // No protocol, so no export, but an export that is switched on and
             // cannot run is still worth a reason on the job.
+            let (jobInfo, basename, _) = webhookJobInfo(jobID: jobID, title: title)
+            deliverTranscript(jobInfo, basename: basename, transcript: transcript)
             resolveNotionExport(jobID: jobID)
             if transcriptIsTheOutputWithoutAProvider { markOutputWritten(jobID: jobID, output: job.transcriptPath) }
             return .noProvider
@@ -1171,6 +1173,8 @@ extension PipelineQueue {
             logger.warning("[\(shortID, privacy: .public)] protocol_generation_failed error=\(error.localizedDescription, privacy: .public)")
             // Matched by /v1 clients and persisted jobs; keep the text stable.
             addWarning(id: jobID, Self.protocolGenerationFailedWarning)
+            let (jobInfo, basename, _) = webhookJobInfo(jobID: jobID, title: title)
+            deliverTranscript(jobInfo, basename: basename, transcript: transcript)
             recordNotesFailure(id: jobID, MeetingNotesFailure(error))
             recordNotesSpeakerNames(id: jobID, speakerNames)
             resolveNotionExport(jobID: jobID)
@@ -1256,7 +1260,10 @@ extension PipelineQueue {
             // one place the webhook needs. Same job id on a regeneration →
             // same Idempotency-Key, and the receiver keeps the first delivery.
             if let job = job(withID: jobID) {
-                deliverProtocol?(
+                let delivery = deliverProtocol ?? { [webhook] job, path, warn in
+                    webhook.protocolReady(job: job, protocolPath: path, warn: warn)
+                }
+                delivery(
                     .init(
                         jobID: jobID,
                         title: job.meetingTitle,
@@ -1276,6 +1283,43 @@ extension PipelineQueue {
             // Matched by /v1 clients and persisted jobs; keep the text stable.
             addWarning(id: jobID, "Protocol was generated but could not be saved; the transcript was saved")
             return false
+        }
+    }
+
+    /// What both webhook events need to describe a job, plus the artifact
+    /// basename the protocol would have used: fixed when the transcript was
+    /// saved (persisted as `namingSlug`), so the `.md` shares the `.txt`/audio
+    /// stem exactly. Only called once a transcript exists, so `namingSlug` is
+    /// set on every real path; the fallback keeps generation working if the job
+    /// is gone.
+    private func webhookJobInfo(
+        jobID: UUID, title: String,
+    ) -> (info: ProtocolWebhook.JobInfo, basename: String, meetingStart: Date?) {
+        let job = jobs.first { $0.id == jobID }
+        let info = ProtocolWebhook.JobInfo(
+            jobID: jobID,
+            title: job?.meetingTitle ?? title,
+            appName: job?.appName ?? "",
+            meetingStartTime: job?.meetingStartTime,
+            participants: job?.participants ?? [],
+            participantEmails: job?.participantEmails ?? [],
+        )
+        let basename = job?.namingSlug
+            ?? Self.namingSlug(title: title, jobID: jobID, startTime: Date())
+        return (info, basename, job?.meetingStartTime)
+    }
+
+    /// Hand the raw transcript to the webhook, under the name the `.txt`
+    /// actually has on disk (a late AI-title rename changes the stem, and the
+    /// receiver's copy should match the file the protocol would have come
+    /// from). `basename` is the documented fallback for a job that is gone.
+    private func deliverTranscript(
+        _ job: ProtocolWebhook.JobInfo, basename: String, transcript: String,
+    ) {
+        let filename = jobs.first { $0.id == job.jobID }?.transcriptPath?.lastPathComponent
+            ?? "\(basename).txt"
+        webhook.transcriptReady(job: job, transcriptFilename: filename, transcript: transcript) { [weak self] message in
+            self?.addWarning(id: job.jobID, message)
         }
     }
 
