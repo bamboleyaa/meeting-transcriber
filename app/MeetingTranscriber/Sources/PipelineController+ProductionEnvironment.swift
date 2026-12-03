@@ -14,6 +14,7 @@ extension PipelineController.QueueEnvironment {
             recognitionStatsLog: RecognitionStatsLog.defaultPath,
             stageTimingLog: StageTimingLog.defaultPath,
             recoverStagedRecordings: PipelineController.recoverStagedRecordings(into:),
+            webhook: LiveWebhookDispatch(),
             deliverProtocol: ProtocolWebhook.deliverIfConfigured(job:protocolPath:warn:),
         )
     }

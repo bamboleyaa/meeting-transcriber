@@ -290,6 +290,22 @@ final class SpeakerNamingSessionTests: XCTestCase {
         XCTAssertFalse(mock.generateProtocolCalls.contains { $0.jobID == job.id })
     }
 
+    func testSkipWithTranscriptAndNoProviderStillHandsOffForWebhook() async throws {
+        let tmp = try makeTempDirectory(prefix: "SpeakerNamingWebhook")
+        let transcriptPath = tmp.appendingPathComponent("transcript.txt")
+        try "[00:00] Me: hello".write(to: transcriptPath, atomically: true, encoding: .utf8)
+        let session = NamingSessionFixture.session(outputDir: nil)
+        let mock = NamingSessionMockDelegate()
+        session.delegate = mock
+        let job = NamingSessionFixture.pendingJob(namingSlug: "standup_abcd1234", transcriptPath: transcriptPath)
+        mock.jobs[job.id] = job
+        session.speakerNamingDataByJob[job.id] = NamingSessionFixture.namingData(jobID: job.id)
+        session.completeSpeakerNaming(jobID: job.id, result: .skipped, source: .dialog)
+        await waitFor(mock.jobs[job.id]?.state == .done, timeout: .seconds(2))
+        XCTAssertEqual(mock.generateProtocolCalls.map(\.jobID), [job.id])
+        XCTAssertNil(session.speakerNamingDataByJob[job.id])
+    }
+
     // MARK: - Missing data / dealloc
 
     func testCompleteWithNoNamingDataIsNoOp() {
